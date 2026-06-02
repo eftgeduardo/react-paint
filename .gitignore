@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Rust / wasm-pack
+src/paint-wasm/target/
+src/paint-wasm/pkg/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

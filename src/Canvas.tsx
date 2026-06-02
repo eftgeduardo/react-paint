@@ -44,8 +44,6 @@ function Canvas() {
             }
         };
         window.addEventListener('keydown', handleKeyDown);
-
-
     },[]);
 
     const handleMouseDown = (event: React.MouseEvent<HTMLCanvasElement>) =>{
@@ -68,20 +66,7 @@ function Canvas() {
     }
 
     return <div>
-        {/* {colors.map((c, i) => (
-            <div
-                key={c}
-                onClick={() => setColor(c)}
-                style={{
-                    position: 'absolute',
-                    top: positions[i].top,
-                    left: positions[i].left,
-                    width: '10px',
-                    height: '10px',
-                    background: c,
-                }}
-            />
-        ))} */}
+
         <canvas id="canvas" 
             style={{backgroundColor: 'grey'}} 
             width={window.innerWidth}
