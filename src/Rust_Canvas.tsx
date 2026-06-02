@@ -1,75 +1,68 @@
-import React, { useRef, useState } from "react"
-import { draw_line, flood_fill } from "./paint-wasm/pkg/paint_wasm"
-
-type Tool = "draw" | "fill"
+import React, { useEffect, useRef, useState } from "react"
+import { PaintEngine } from "./paint-wasm/pkg/paint_wasm"
 
 function Rust_Canvas() {
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const isDrawing = useRef(false);
-    const lastPoint = useRef<[number, number] | null>(null);
-
-    const [tool, setTool] = useState<Tool>("draw");
+    const engineRef = useRef<PaintEngine | null>(null);
+    const [tool, setTool] = useState("draw");
     const [color, setColor] = useState("#000000");
 
-    const hexToRgba = (hex: string): number => {
-        const r = parseInt(hex.slice(1, 3), 16);
-        const g = parseInt(hex.slice(3, 5), 16);
-        const b = parseInt(hex.slice(5, 7), 16);
-        return ((r << 24) | (g << 16) | (b << 8) | 0xff) >>> 0;
+    useEffect(() => {
+        engineRef.current = new PaintEngine();
+        return () => { engineRef.current?.free(); };
+    }, []);
+
+    // ── browser API helpers (not logic) ──────────────────────────────────────
+
+    const ctx  = () => canvasRef.current!.getContext("2d")!;
+    const canvasWidth = () => canvasRef.current!.width;
+
+    const snapshot = (): [Uint8Array, ImageData] => {
+        const img = ctx().getImageData(0, 0, canvasRef.current!.width, canvasRef.current!.height);
+        return [new Uint8Array(img.data.buffer), img];
     };
 
-    const getPixels = () => {
-        const canvas = canvasRef.current!;
-        return canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
-    };
-
-    const putPixels = (imageData: ImageData) => {
-        canvasRef.current!.getContext("2d")!.putImageData(imageData, 0, 0);
-    };
-
-    const getCanvasPoint = (e: React.MouseEvent<HTMLCanvasElement>): [number, number] => {
+    const canvasPoint = (e: React.MouseEvent<HTMLCanvasElement>): [number, number] => {
         const rect = canvasRef.current!.getBoundingClientRect();
         return [Math.floor(e.clientX - rect.left), Math.floor(e.clientY - rect.top)];
     };
 
+    // ── event relay ──────────────────────────────────────────────────────────
+
     const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-        const [x, y] = getCanvasPoint(e);
-
-        if (tool === "fill") {
-            const img = getPixels();
-            flood_fill(new Uint8Array(img.data.buffer), x, y, canvasRef.current!.width, hexToRgba(color), 30);
-            putPixels(img);
-            return;
-        }
-
-        isDrawing.current = true;
-        lastPoint.current = [x, y];
+        const [x, y] = canvasPoint(e);
+        const [pixels, img] = snapshot();
+        engineRef.current!.mouse_down(pixels, canvasWidth(), x, y);
+        ctx().putImageData(img, 0, 0);
     };
 
     const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-        if (!isDrawing.current || !lastPoint.current) return;
-        const [x, y] = getCanvasPoint(e);
-        const img = getPixels();
-        draw_line(new Uint8Array(img.data.buffer), lastPoint.current[0], lastPoint.current[1], x, y, canvasRef.current!.width, hexToRgba(color), 4);
-        putPixels(img);
-        lastPoint.current = [x, y];
+        const [x, y] = canvasPoint(e);
+        const [pixels, img] = snapshot();
+        if (engineRef.current!.mouse_move(pixels, canvasWidth(), x, y))
+            ctx().putImageData(img, 0, 0);
     };
 
-    const handleMouseUp = () => {
-        isDrawing.current = false;
-        lastPoint.current = null;
+    const handleMouseUp = () => engineRef.current!.mouse_up();
+
+    // ── UI ───────────────────────────────────────────────────────────────────
+
+    const handleTool = (t: string) => {
+        engineRef.current!.set_tool(t);
+        setTool(t);
+    };
+
+    const handleColor = (hex: string) => {
+        engineRef.current!.set_color(hex);
+        setColor(hex);
     };
 
     return (
         <div>
             <div style={{ padding: 8, display: "flex", gap: 12, alignItems: "center" }}>
-                <button onClick={() => setTool("draw")} style={{ fontWeight: tool === "draw" ? "bold" : "normal" }}>
-                    Draw
-                </button>
-                <button onClick={() => setTool("fill")} style={{ fontWeight: tool === "fill" ? "bold" : "normal" }}>
-                    Fill (Rust)
-                </button>
-                <input type="color" value={color} onChange={e => setColor(e.target.value)} />
+                <button onClick={() => handleTool("draw")} style={{ fontWeight: tool === "draw" ? "bold" : "normal" }}>Draw</button>
+                <button onClick={() => handleTool("fill")} style={{ fontWeight: tool === "fill" ? "bold" : "normal" }}>Fill (Rust)</button>
+                <input type="color" value={color} onChange={e => handleColor(e.target.value)} />
             </div>
             <canvas
                 ref={canvasRef}
